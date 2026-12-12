@@ -399,7 +399,8 @@
     var s = settings.sort;
     if (s === "manual") return idxs;
     function nm(i) { return String(items[i].sym).toUpperCase(); }
-    function added(i) { var t = Date.parse(items[i].addedAt); return isNaN(t) ? 0 : t; }
+    // Sort by the date shown on the row (entry date, which Trail resets); fall back to when it was added.
+    function added(i) { var t = Date.parse(items[i].entryAt || items[i].addedAt); return isNaN(t) ? 0 : t; }
     idxs.sort(function (a, b) {
       var A = items[a], B = items[b], r = 0;
       if (s === "name-asc") r = cmpStr(nm(a), nm(b));
