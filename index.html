@@ -101,6 +101,8 @@
   .meta .ex { font-family: "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .06em; background: var(--line-soft); padding: 1px 5px; border-radius: 4px; }
   .entry { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; cursor: text; border-bottom: 1px dotted var(--line); white-space: nowrap; }
   .entry:hover { color: var(--ink); border-bottom-color: var(--muted); }
+  .trail { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; color: var(--accent); background: var(--accent-soft); padding: 1px 8px; border-radius: 999px; }
+  .trail:hover { filter: brightness(.96); }
   input.entry-edit { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; width: 92px; padding: 1px 4px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--accent); color: var(--ink); }
   .err { color: var(--down); font-size: 10.5px; }
 
@@ -515,6 +517,7 @@
           '<span class="meta">' +
             '<span class="ex">' + (it.ex || "—") + '</span>' +
             '<span class="entry" role="button" tabindex="0" title="Tap to set the entry price">' + entryTxt + '</span>' +
+            (it.entry && it.last > 0 ? '<button type="button" class="trail" title="Reset the entry to the current price and today\'s date. Tag, note and SL/TP stay.">Trail</button>' : '') +
             (it.err ? '<span class="err">' + (it.err === "symbol" ? "check symbol" : "no quote") + '</span>' : '') +
           '</span>' +
         '</span>' +
@@ -825,6 +828,19 @@
     });
     input.addEventListener("blur", function () { commit(true); });
   }
+
+  // ---------- trail: re-base the entry to the current price and today ----------
+  listEl.addEventListener("click", function (e) {
+    var btn = e.target.closest(".trail");
+    if (!btn) return;
+    var it = items[Number(btn.closest("li.row").dataset.index)];
+    if (!it || !(it.last > 0)) return;
+    if (!window.confirm("Trail " + it.sym + "?")) return;
+    it.entry = it.last;
+    it.entryAt = new Date().toISOString();
+    save(); render();
+    say("Trailed " + fullSymbol(it) + " — move now counts from today.");
+  });
 
   // ---------- tag + note ----------
   listEl.addEventListener("click", function (e) {
