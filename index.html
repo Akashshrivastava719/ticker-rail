@@ -120,6 +120,13 @@
   .chip.buy.on { background: var(--up-bg); color: var(--up); border-color: var(--up); }
   .chip.sell.on { background: var(--down-bg); color: var(--down); border-color: var(--down); }
   .chip.track.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+  .pris { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .pri { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; font-weight: 500; min-width: 22px; padding: 3px 0; color: var(--muted); text-align: center; }
+  .pri + .pri { border-left: 1px solid var(--line-soft); }
+  .pri:hover { color: var(--ink); }
+  .pri.on { font-weight: 600; color: var(--accent-ink); background: var(--accent); }
+  .pri.on.p1 { background: var(--down); color: #fff; }
+  .pri.on.p4 { background: var(--muted); color: #fff; }
   input.note-input { flex: 1 1 130px; width: auto; font-size: 13px; padding: 5px 9px; border-radius: 6px; }
   .levels { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: -2px; }
   .lvl { display: inline-flex; align-items: baseline; gap: 5px; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; font-variant-numeric: tabular-nums; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line); color: var(--ink); background: var(--surface-2); }
@@ -323,6 +330,7 @@
     { id: "name-desc", label: "Name Z \u2192 A" },
     { id: "added-desc", label: "Date added \u00b7 newest first" },
     { id: "added-asc", label: "Date added \u00b7 oldest first" },
+    { id: "pri", label: "Priority \u00b7 1 first" },
     { id: "tag", label: "Tag \u00b7 Buy, Sell, Track" },
     { id: "class", label: "Category \u00b7 asset class" },
     { id: "ex", label: "Exchange" },
@@ -345,6 +353,11 @@
   function tagRank(it) { for (var i = 0; i < TAGS.length; i++) if (TAGS[i].id === it.tag) return i; return TAGS.length; }
   function tagName(it) { return tagRank(it) < TAGS.length ? TAGS[tagRank(it)].label : "No tag"; }
   function classRank(it) { return CLASS_ORDER.indexOf(assetClass(it)); }
+  // Trade priority 1 (highest) to 4. Unset tickers (including everything saved before this existed) sort last.
+  var PRIS = [1, 2, 3, 4];
+  function priOf(it) { var p = Number(it.pri); return p >= 1 && p <= 4 ? p : null; }
+  function priRank(it) { return priOf(it) || 5; }
+  function priName(it) { return priOf(it) ? "Priority " + priOf(it) : "No priority"; }
   // Stop-loss / take-profit. A ticker tagged Sell is treated as a short, so its SL sits above price and TP below.
   function levelInfo(it, k) {
     var v = it[k];
@@ -407,6 +420,7 @@
       else if (s === "name-desc") r = cmpStr(nm(b), nm(a));
       else if (s === "added-desc") r = added(b) - added(a);
       else if (s === "added-asc") r = added(a) - added(b);
+      else if (s === "pri") r = priRank(A) - priRank(B);
       else if (s === "tag") r = tagRank(A) - tagRank(B);
       else if (s === "class") r = classRank(A) - classRank(B);
       else if (s === "ex") r = cmpStr(A.ex || "~", B.ex || "~");
@@ -424,12 +438,13 @@
         else if (kb === null) return -1;
         else r = ka - kb;
       }
-      if (r === 0 && (s === "tag" || s === "class" || s === "ex")) r = cmpStr(nm(a), nm(b));
+      if (r === 0 && (s === "pri" || s === "tag" || s === "class" || s === "ex")) r = cmpStr(nm(a), nm(b));
       return r || (a - b);
     });
     return idxs;
   }
   function groupOf(it) {
+    if (settings.sort === "pri") return priName(it);
     if (settings.sort === "tag") return tagName(it);
     if (settings.sort === "class") return assetClass(it);
     if (settings.sort === "ex") return it.ex || "No prefix";
@@ -529,6 +544,12 @@
         '<a class="icon-btn chart" href="' + chartUrl(it) + '" target="_blank" rel="noopener noreferrer" aria-label="Chart for ' + fullSymbol(it) + '">' + icon("chart") + '</a>' +
         '<button type="button" class="icon-btn del" aria-label="Remove ' + fullSymbol(it) + '">' + icon("x") + '</button>' +
         '<span class="note">' +
+          '<span class="pris" role="group" aria-label="Trade priority for ' + fullSymbol(it) + ', 1 is highest">' +
+            PRIS.map(function (n) {
+              var on = priOf(it) === n;
+              return '<button type="button" class="pri p' + n + (on ? " on" : "") + '" data-pri="' + n + '" aria-pressed="' + on + '" title="Priority ' + n + (on ? ' \u00b7 tap again to clear' : '') + '">' + n + '</button>';
+            }).join("") +
+          '</span>' +
           '<span class="chips" role="group" aria-label="Stance on ' + fullSymbol(it) + '">' +
             TAGS.map(function (t) {
               var on = it.tag === t.id;
@@ -763,7 +784,7 @@
     sym = sym.replace(/[^A-Z0-9._&!\-]/g, "");
     if (!sym) { say("That symbol has no usable characters.", true); return; }
 
-    var it = { sym: sym, ex: ex, yf: null, entry: null, entryAt: null, last: null, lastAt: null, err: false, addedAt: new Date().toISOString(), tag: "", note: "", sl: null, tp: null };
+    var it = { sym: sym, ex: ex, yf: null, entry: null, entryAt: null, last: null, lastAt: null, err: false, addedAt: new Date().toISOString(), tag: "", note: "", sl: null, tp: null, pri: null };
     if (items.some(function (r) { return fullSymbol(r) === fullSymbol(it); })) { say(fullSymbol(it) + " is already on the rail.", true); return; }
 
     items.push(it);
@@ -854,6 +875,16 @@
     var again = listEl.querySelector('li.row[data-index="' + idx + '"] .chip[data-tag="' + t + '"]');
     if (again) again.focus();
   });
+  listEl.addEventListener("click", function (e) {
+    var b = e.target.closest(".pri");
+    if (!b) return;
+    var idx = Number(b.closest("li.row").dataset.index);
+    var n = Number(b.dataset.pri);
+    items[idx].pri = priOf(items[idx]) === n ? null : n;   // tap the active number again to clear it
+    save(); render();
+    var again = listEl.querySelector('li.row[data-index="' + idx + '"] .pri[data-pri="' + n + '"]');
+    if (again) again.focus();
+  });
   listEl.addEventListener("input", function (e) {
     if (!e.target.classList || !e.target.classList.contains("note-input")) return;
     var it = items[Number(e.target.closest("li.row").dataset.index)];
@@ -896,7 +927,7 @@
     var text = items.map(function (it) {
       var p = pctOf(it);
       return fullSymbol(it) + (it.last != null ? "  last " + it.last : "") + (it.entry != null ? "  entry " + it.entry : "") + (p !== null ? "  " + (p >= 0 ? "+" : "") + p.toFixed(2) + "%" : "") +
-        (it.tag ? "  [" + it.tag.toUpperCase() + "]" : "") + (it.sl > 0 ? "  SL " + it.sl : "") + (it.tp > 0 ? "  TP " + it.tp : "") + (it.note ? "  \u2014 " + it.note : "");
+        (priOf(it) ? "  P" + priOf(it) : "") + (it.tag ? "  [" + it.tag.toUpperCase() + "]" : "") + (it.sl > 0 ? "  SL " + it.sl : "") + (it.tp > 0 ? "  TP " + it.tp : "") + (it.note ? "  \u2014 " + it.note : "");
     }).join("\n");
     var btn = e.currentTarget;
     function done(ok) { btn.textContent = ok ? "Copied" : "Copy failed"; setTimeout(function () { btn.textContent = "Copy list"; }, 1600); }
@@ -988,7 +1019,7 @@
   // ---------- boot ----------
   var stored = load();
   items = stored && stored.length ? stored : SEED.map(function (s2) {
-    return { sym: s2.sym, ex: s2.ex, yf: null, entry: null, entryAt: null, last: null, lastAt: null, err: false, addedAt: new Date().toISOString(), tag: "", note: "", sl: null, tp: null };
+    return { sym: s2.sym, ex: s2.ex, yf: null, entry: null, entryAt: null, last: null, lastAt: null, err: false, addedAt: new Date().toISOString(), tag: "", note: "", sl: null, tp: null, pri: null };
   });
   save();
   render();
